@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Minimal rclone stub for tests. It emulates the commands used by backup.sh
+# against a local directory: RCLONE_STUB_REMOTE_ROOT.
+set -Eeuo pipefail
+
+stub_root="${RCLONE_STUB_REMOTE_ROOT:?RCLONE_STUB_REMOTE_ROOT is not set}"
+stub_log="${RCLONE_STUB_LOG:-/dev/null}"
+
+printf 'rclone %s\n' "$*" >> "$stub_log"
+
+map_path() {
+    local path="$1"
+    path="${path#*:}"
+    printf '%s/%s' "$stub_root" "${path#/}"
+}
+
+(( $# > 0 )) || { printf 'stub rclone: missing command\n' >&2; exit 2; }
+
+command="$1"
+shift
+
+case "$command" in
+    lsd)
+        if [[ "${RCLONE_STUB_FAIL_LSD:-0}" == "1" ]]; then
+            printf 'stub rclone: lsd failed\n' >&2
+            exit 1
+        fi
+        ;;
+    listremotes)
+        printf 'test:\n'
+        ;;
+    mkdir)
+        mkdir -p -- "$(map_path "$1")"
+        ;;
+    copyto)
+        source_file="$1"
+        destination_file="$(map_path "$2")"
+        mkdir -p -- "$(dirname -- "$destination_file")"
+        cp -- "$source_file" "$destination_file"
+        ;;
+    check)
+        destination_dir="$2"
+        include=""
+        while (( $# > 0 )); do
+            case "$1" in
+                --include)
+                    include="$2"
+                    shift 2
+                    ;;
+                *)
+                    shift
+                    ;;
+            esac
+        done
+        [[ -n "$include" ]] || exit 1
+        [[ -f "$(map_path "$destination_dir")/$include" ]]
+        ;;
+    lsf)
+        if [[ "${RCLONE_STUB_FAIL_LSF:-0}" == "1" ]]; then
+            printf 'stub rclone: lsf failed\n' >&2
+            exit 1
+        fi
+        remote_dir="$(map_path "$1")"
+        [[ -d "$remote_dir" ]] || exit 0
+        for entry in "$remote_dir"/*; do
+            [[ -f "$entry" ]] && basename -- "$entry"
+        done
+        ;;
+    deletefile)
+        rm -f -- "$(map_path "$1")"
+        ;;
+    *)
+        printf 'stub rclone: unsupported command: %s\n' "$command" >&2
+        exit 2
+        ;;
+esac

@@ -1,0 +1,13 @@
+# Paths to include in the backup. One absolute path per line.
+# Each directory is archived recursively; symlinks are stored as symlinks.
+# Comments and blank lines are ignored.
+
+# Directories
+/etc
+/home
+/var/www
+
+# Individual files
+/root/.bashrc
+/etc/crontab
+/var/spool/cron/crontabs/root

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# flock stub for tests: locking is exercised on real systems, not in unit tests.
+exit 0

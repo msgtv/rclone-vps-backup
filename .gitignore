@@ -1,0 +1,12 @@
+# Local secrets and rclone OAuth credentials
+.env
+
+# Local overrides
+config.local.conf
+paths.local.txt
+
+# Generated archives, logs and backups of config files
+*.tar.gz
+*.log
+*.bak
+*.bak.*
