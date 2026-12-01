@@ -152,7 +152,7 @@ install.sh ──> /opt/rclone-vps-backup/{backup.sh,config.conf,paths.txt}
 | `TRANSFERS` | `2` | Параллельные передачи rclone. |
 | `COMPRESSION_LEVEL` | `6` | Уровень gzip, 1–9. |
 | `LOCK_FILE` | `/run/lock/rclone-vps-backup.lock` | Lock-файл от параллельных запусков. |
-| `BACKUP_HOST` | hostname | Необязательное переопределение имени хоста. |
+| `BACKUP_HOST` | `hostname` (полное имя) | Необязательное переопределение имени хоста. |
 | `BACKUP_SCHEDULE` | `("*-*-* 03:00:00")` | Массив systemd `OnCalendar`. |
 | `RANDOMIZED_DELAY` | `""` | Необязательный `RandomizedDelaySec`, например `15min`. |
 
@@ -273,6 +273,22 @@ sudo ./install.sh --uninstall
 sudo ./install.sh --uninstall --purge
 ```
 
+### Смена имени хоста
+
+Имя хоста берётся из `hostname` (полное имя из `/etc/hostname`, например
+`node1.example.com`). Архивы лежат в `REMOTE_DIR/<hostname>`, а файлы
+называются `<hostname>-YYYY-MM-DD_HH-MM-SS.tar.gz`. После переименования
+сервера старые архивы остаются под прежним каталогом и префиксом, поэтому
+retention их больше не видит — перенесите и переименуйте их вручную:
+
+```bash
+rclone move gdrive:vps-backups/old-name gdrive:vps-backups/node1.example.com
+# затем каждый old-name-<date>.tar.gz -> node1.example.com-<date>.tar.gz
+```
+
+Либо удалите старые архивы вручную после проверки. Чтобы это не повторялось,
+можно зафиксировать имя в `BACKUP_HOST`.
+
 ## Ограничения и особенности
 
 - Каждый запуск создаёт **полный** архив; инкрементальности и дедупликации нет.
@@ -284,6 +300,8 @@ sudo ./install.sh --uninstall --purge
 - Временный архив занимает место в `TEMP_DIR` до успешной загрузки и проверки.
 - Один remote и один каталог на хост; retention работает по именам
   `HOST-YYYY-MM-DD_HH-MM-SS.tar.gz`.
+- Имя хоста берётся из `hostname` как есть (полное имя, например
+  `node1.example.com`), переопределяется `BACKUP_HOST`.
 - Требуется root для чтения системных файлов; служба запускается от root.
 - CRLF в `config.conf`/`paths.txt` обрабатывается, но в репозитории файлы
   хранятся с LF (см. `.gitattributes`).

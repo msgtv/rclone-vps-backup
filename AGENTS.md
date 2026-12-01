@@ -59,7 +59,8 @@ Non-obvious invariants:
 - `flock` is acquired on a dedicated lock file, not the temp directory.
 - `RCLONE_CONFIG` must be exported after config loading; otherwise a non-default
   rclone config is silently ignored.
-- Hostname is used in archive names and remote paths; it must match
+- Hostname is used in archive names and remote paths; it is taken verbatim from
+  `hostname` (full name, not `hostname -s`) and must match
   `^[A-Za-z0-9][A-Za-z0-9._-]*$` to prevent glob/path injection.
 - `KEEP_LAST=0` means unlimited retention.
 

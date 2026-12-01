@@ -40,11 +40,30 @@ setup_stubs() {
 run_backup() {
     local dir="$1"
     shift
-    PATH="$STUBS_DIR:$PATH" \
-        BACKUP_HOST="${TEST_BACKUP_HOST:-testhost}" \
-        RCLONE_STUB_REMOTE_ROOT="$dir/remote" \
-        RCLONE_STUB_LOG="$dir/rclone.log" \
-        bash "$BACKUP_SH" "$@"
+    local -a env_vars=(
+        "PATH=${TEST_PATH_PREFIX:-}${STUBS_DIR}:${PATH}"
+        "RCLONE_STUB_REMOTE_ROOT=$dir/remote"
+        "RCLONE_STUB_LOG=$dir/rclone.log"
+    )
+
+    # TEST_UNSET_BACKUP_HOST leaves the hostname resolution to the script.
+    if [[ -z "${TEST_UNSET_BACKUP_HOST:-}" ]]; then
+        env_vars+=("BACKUP_HOST=${TEST_BACKUP_HOST:-testhost}")
+    fi
+
+    env -u BACKUP_HOST "${env_vars[@]}" bash "$BACKUP_SH" "$@"
+}
+
+write_hostname_stub() {
+    local dir="$1"
+
+    mkdir -p -- "$dir/bin"
+    cat > "$dir/bin/hostname" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${HOSTNAME_STUB_OUTPUT-}"
+exit "${HOSTNAME_STUB_RC:-0}"
+EOF
+    chmod 755 "$dir/bin/hostname"
 }
 
 write_config() {
@@ -444,6 +463,54 @@ test_invalid_hostname() {
     grep -qF 'Invalid hostname' "$dir/out.log" || fail "invalid hostname message missing"
 }
 
+test_full_hostname() {
+    local dir
+    dir="$(new_case full_hostname)"
+
+    mkdir -p -- "$dir/src"
+    printf 'data\n' > "$dir/src/file.txt"
+    write_paths "$dir" "$dir/src"
+    write_config "$dir"
+    write_hostname_stub "$dir"
+
+    export HOSTNAME_STUB_OUTPUT="node1.example.com"
+    export TEST_UNSET_BACKUP_HOST=1
+    export TEST_PATH_PREFIX="$dir/bin:"
+
+    run_backup "$dir" --dry-run \
+        --config "$dir/config.conf" \
+        --paths "$dir/paths.txt" > "$dir/out.log" 2>&1
+
+    grep -qF 'node1.example.com-' "$dir/out.log" ||
+        fail "full hostname not used in archive name"
+    grep -qF 'backups/node1.example.com' "$dir/out.log" ||
+        fail "full hostname not used in remote path"
+}
+
+test_missing_hostname() {
+    local dir
+    dir="$(new_case missing_hostname)"
+
+    mkdir -p -- "$dir/src"
+    printf 'data\n' > "$dir/src/file.txt"
+    write_paths "$dir" "$dir/src"
+    write_config "$dir"
+    write_hostname_stub "$dir"
+
+    export HOSTNAME_STUB_OUTPUT=""
+    export TEST_UNSET_BACKUP_HOST=1
+    export TEST_PATH_PREFIX="$dir/bin:"
+
+    if run_backup "$dir" --check \
+        --config "$dir/config.conf" \
+        --paths "$dir/paths.txt" > "$dir/out.log" 2>&1; then
+        fail "empty hostname was accepted"
+    fi
+
+    grep -qF 'Cannot determine hostname' "$dir/out.log" ||
+        fail "hostname error message missing"
+}
+
 test_unknown_option() {
     local dir
     dir="$(new_case unknown_option)"
@@ -534,6 +601,8 @@ main() {
         path_inside_temp \
         duplicate_paths \
         invalid_hostname \
+        full_hostname \
+        missing_hostname \
         unknown_option \
         missing_config \
         install_help \

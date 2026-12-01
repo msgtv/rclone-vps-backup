@@ -19,7 +19,8 @@ DRY_RUN=0
 CHECK_ONLY=0
 
 # Defaults. Values from the environment are preserved; the configuration file
-# can override them (except for BACKUP_HOST, which is usually not set there).
+# can override them (except for BACKUP_HOST, which normally stays empty and is
+# resolved from the system hostname).
 REMOTE="${REMOTE:-}"
 REMOTE_DIR="${REMOTE_DIR:-}"
 KEEP_LAST="${KEEP_LAST:-7}"
@@ -72,6 +73,7 @@ Environment:
   CONFIG_FILE     Default configuration file
   PATHS_FILE      Default paths file
   BACKUP_HOST     Override the hostname used in archive names and remote paths
+                  (default: the system hostname, e.g. node1.example.com)
 EOF
 }
 
@@ -196,8 +198,10 @@ validate_config() {
     fi
 
     if [[ -z "$BACKUP_HOST" ]]; then
-        BACKUP_HOST="$(hostname -s 2>/dev/null || hostname)" ||
-            die "Cannot determine hostname; set BACKUP_HOST"
+        # Use the full hostname as configured on the system (usually an FQDN
+        # such as node1.example.com), not the short name.
+        BACKUP_HOST="$(hostname 2>/dev/null || true)"
+        [[ -n "$BACKUP_HOST" ]] || die "Cannot determine hostname; set BACKUP_HOST"
     fi
 
     [[ "$BACKUP_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
